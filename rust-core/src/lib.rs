@@ -1,17 +1,10 @@
 use jni::JNIEnv;
 use jni::objects::JClass;
-use jni::sys::jstring;
+use jni::sys::{jint, jstring};
 use std::fs;
 use std::path::Path;
 
-#[no_mangle]
-pub extern "system" fn Java_com_mcrustlauncher_NativeCore_getHardwareReport(
-    env: JNIEnv,
-    _class: JClass,
-) -> jstring {
-    let vulkan_ready = Path::new("/system/lib64/libvulkan.so").exists()
-        || Path::new("/vendor/lib64/libvulkan.so").exists();
-
+fn read_mem_mb() -> (u64, u64) {
     let mut total_mb = 0u64;
     let mut avail_mb = 0u64;
 
@@ -28,6 +21,18 @@ pub extern "system" fn Java_com_mcrustlauncher_NativeCore_getHardwareReport(
             }
         }
     }
+    (avail_mb, total_mb)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_mcrustlauncher_NativeCore_getHardwareReport(
+    env: JNIEnv,
+    _class: JClass,
+) -> jstring {
+    let vulkan_ready = Path::new("/system/lib64/libvulkan.so").exists()
+        || Path::new("/vendor/lib64/libvulkan.so").exists();
+
+    let (avail_mb, total_mb) = read_mem_mb();
 
     let report = format!(
         "Rust Core: ACTIVE\nVulkan Driver: {}\nRAM: {} MB Free / {} MB Total",
@@ -39,4 +44,14 @@ pub extern "system" fn Java_com_mcrustlauncher_NativeCore_getHardwareReport(
     env.new_string(report)
         .expect("Couldn't create java string!")
         .into_raw()
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_mcrustlauncher_NativeCore_getSafeXmxMb(
+    _env: JNIEnv,
+    _class: JClass,
+) -> jint {
+    let (avail_mb, _) = read_mem_mb();
+    let safe = (avail_mb * 65) / 100;
+    safe.clamp(512, 1536) as jint
 }
