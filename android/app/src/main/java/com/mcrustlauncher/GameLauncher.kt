@@ -26,15 +26,18 @@ object GameLauncher {
         val libJvm = JavaRuntimeManager.findLibJvm(jreDir)
             ?: throw RuntimeException("libjvm.so not found! Java 21 install failed.")
 
+        // jreHome is 3 folders up from .../lib/server/libjvm.so
+        val jreHome = libJvm.parentFile?.parentFile?.parentFile ?: jreDir
         val cp = buildClasspath(baseDir)
         val jarCount = cp.split(":").count { it.isNotBlank() }
 
         log("Preparing Fabric 1.21.1 launch...")
         log("Player: $username (Offline / Steve) | RAM: -Xmx${xmxMb}M")
         log("Classpath loaded: $jarCount JAR files")
-        log("Booting ARM64 Java 21 via Rust Core...")
+        log("JRE Home: ${jreHome.absolutePath}")
+        log("Booting Java 21 via Rust JLI_Launch...")
 
-        val result = NativeCore.bootJvm(libJvm.absolutePath, cp, xmxMb)
+        val result = NativeCore.bootJvm(jreHome.absolutePath, cp, xmxMb)
         log(result)
     }
 }
