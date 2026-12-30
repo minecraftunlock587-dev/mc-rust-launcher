@@ -1,6 +1,7 @@
 use jni::JNIEnv;
 use jni::objects::{JClass, JString};
 use jni::sys::{jint, jstring};
+use std::env;
 use std::ffi::{CStr, CString};
 use std::fs;
 use std::os::raw::{c_char, c_int, c_void};
@@ -13,24 +14,24 @@ extern "C" {
 }
 
 const RTLD_LAZY: c_int = 1;
-const JNI_VERSION_1_8: c_int = 0x00010008;
+const RTLD_GLOBAL: c_int = 256;
 
-#[repr(C)]
-struct JavaVMOption {
-    option_string: *mut c_char,
-    extra_info: *mut c_void,
-}
-
-#[repr(C)]
-struct JavaVMInitArgs {
-    version: c_int,
-    n_options: c_int,
-    options: *mut JavaVMOption,
-    ignore_unrecognized: u8,
-}
-
-type CreateJavaVMFn =
-    unsafe extern "C" fn(*mut *mut c_void, *mut *mut c_void, *mut c_void) -> c_int;
+type JliLaunchFn = unsafe extern "C" fn(
+    argc: c_int,
+    argv: *const *const c_char,
+    jargc: c_int,
+    jargv: *const *const c_char,
+    appclassc: c_int,
+    appclassv: *const *const c_char,
+    fullversion: *const c_char,
+    dotversion: *const c_char,
+    pname: *const c_char,
+    lname: *const c_char,
+    javaargs: u8,
+    cpwildcard: u8,
+    javaw: u8,
+    ergo: c_int,
+) -> c_int;
 
 fn read_mem_mb() -> (u64, u64) {
     let mut total_mb = 0u64;
@@ -88,11 +89,11 @@ pub extern "system" fn Java_com_mcrustlauncher_NativeCore_getSafeXmxMb(
 pub extern "system" fn Java_com_mcrustlauncher_NativeCore_bootJvm(
     mut env: JNIEnv,
     _class: JClass,
-    libjvm_path: JString,
+    jre_home: JString,
     classpath: JString,
     xmx_mb: jint,
 ) -> jstring {
-    let jvm_path_str: String = match env.get_string(&libjvm_path) {
+    let jre_str: String = match env.get_string(&jre_home) {
         Ok(s) => s.into(),
         Err(e) => return env.new_string(format!("Path error: {}", e)).unwrap().into_raw(),
     };
@@ -101,9 +102,26 @@ pub extern "system" fn Java_com_mcrustlauncher_NativeCore_bootJvm(
         Err(e) => return env.new_string(format!("Classpath error: {}", e)).unwrap().into_raw(),
     };
 
-    let c_path = CString::new(jvm_path_str.clone()).unwrap();
+    // Set JAVA_HOME and LD_LIBRARY_PATH for OpenJDK 21
+    let lib_dir = format!("{}/lib", jre_str);
+    let server_dir = format!("{}/lib/server", jre_str);
+    let ld_path = format!("{}:{}:/system/lib64:/vendor/lib64", server_dir, lib_dir);
+    env::set_var("JAVA_HOME", &jre_str);
+    env::set_var("LD_LIBRARY_PATH", &ld_path);
+
+    let jli_candidates = [
+        format!("{}/lib/libjli.so", jre_str),
+        format!("{}/lib/jli/libjli.so", jre_str),
+    ];
+
+    let jli_path = match jli_candidates.iter().find(|p| Path::new(p).exists()) {
+        Some(p) => p.clone(),
+        None => return env.new_string(format!("ERROR: libjli.so not found in {}", jre_str)).unwrap().into_raw(),
+    };
+
+    let c_jli = CString::new(jli_path.clone()).unwrap();
     let result_msg = unsafe {
-        let handle = dlopen(c_path.as_ptr(), RTLD_LAZY);
+        let handle = dlopen(c_jli.as_ptr(), RTLD_LAZY | RTLD_GLOBAL);
         if handle.is_null() {
             let err_ptr = dlerror();
             let err = if !err_ptr.is_null() {
@@ -111,42 +129,52 @@ pub extern "system" fn Java_com_mcrustlauncher_NativeCore_bootJvm(
             } else {
                 "Unknown dlopen error".to_string()
             };
-            format!("ERROR loading libjvm.so: {}", err)
+            format!("ERROR loading libjli.so: {}", err)
         } else {
-            let sym_name = CString::new("JNI_CreateJavaVM").unwrap();
+            let sym_name = CString::new("JLI_Launch").unwrap();
             let sym = dlsym(handle, sym_name.as_ptr());
             if sym.is_null() {
-                "ERROR: JNI_CreateJavaVM symbol not found in libjvm.so".to_string()
+                "ERROR: JLI_Launch symbol not found in libjli.so".to_string()
             } else {
-                let create_vm: CreateJavaVMFn = std::mem::transmute(sym);
-                let opt_xmx = CString::new(format!("-Xmx{}m", xmx_mb)).unwrap();
-                let opt_xms = CString::new("-Xms256m").unwrap();
-                let opt_cp = CString::new(format!("-Djava.class.path={}", cp_str)).unwrap();
-                let opt_headless = CString::new("-Djava.awt.headless=true").unwrap();
+                let jli_launch: JliLaunchFn = std::mem::transmute(sym);
+                let arg0 = CString::new("java").unwrap();
+                let arg1 = CString::new(format!("-Xmx{}m", xmx_mb)).unwrap();
+                let arg2 = CString::new("-Djava.awt.headless=true").unwrap();
+                let arg3 = CString::new("-cp").unwrap();
+                let arg4 = CString::new(cp_str).unwrap();
+                let arg5 = CString::new("-version").unwrap();
 
-                let mut options = [
-                    JavaVMOption { option_string: opt_xmx.as_ptr() as *mut c_char, extra_info: std::ptr::null_mut() },
-                    JavaVMOption { option_string: opt_xms.as_ptr() as *mut c_char, extra_info: std::ptr::null_mut() },
-                    JavaVMOption { option_string: opt_cp.as_ptr() as *mut c_char, extra_info: std::ptr::null_mut() },
-                    JavaVMOption { option_string: opt_headless.as_ptr() as *mut c_char, extra_info: std::ptr::null_mut() },
+                let argv = [
+                    arg0.as_ptr(),
+                    arg1.as_ptr(),
+                    arg2.as_ptr(),
+                    arg3.as_ptr(),
+                    arg4.as_ptr(),
+                    arg5.as_ptr(),
                 ];
 
-                let mut args = JavaVMInitArgs {
-                    version: JNI_VERSION_1_8,
-                    n_options: options.len() as c_int,
-                    options: options.as_mut_ptr(),
-                    ignore_unrecognized: 1,
-                };
+                let full_ver = CString::new("21.0.0").unwrap();
+                let dot_ver = CString::new("21.0").unwrap();
+                let pname = CString::new("java").unwrap();
+                let lname = CString::new("openjdk").unwrap();
 
-                let mut vm: *mut c_void = std::ptr::null_mut();
-                let mut jvm_env: *mut c_void = std::ptr::null_mut();
-
-                let res = create_vm(&mut vm, &mut jvm_env, &mut args as *mut _ as *mut c_void);
-                if res == 0 && !vm.is_null() {
-                    format!("JVM_OK: Java 21 VM booted with -Xmx{}m! Ready for Fabric KnotClient.", xmx_mb)
-                } else {
-                    format!("JVM_FAIL: JNI_CreateJavaVM returned code {}", res)
-                }
+                let code = jli_launch(
+                    argv.len() as c_int,
+                    argv.as_ptr(),
+                    0,
+                    std::ptr::null(),
+                    0,
+                    std::ptr::null(),
+                    full_ver.as_ptr(),
+                    dot_ver.as_ptr(),
+                    pname.as_ptr(),
+                    lname.as_ptr(),
+                    0,
+                    1,
+                    0,
+                    0,
+                );
+                format!("JLI_Launch finished with exit code: {} (libjli.so loaded ✓)", code)
             }
         }
     };
