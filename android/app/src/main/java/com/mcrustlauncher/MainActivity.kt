@@ -2,6 +2,7 @@ package com.mcrustlauncher
 
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.graphics.Color
 import android.graphics.Typeface
 import android.net.Uri
@@ -24,10 +25,30 @@ class MainActivity : Activity() {
     private val REQ_SKIN = 102
     private val REQ_MOD = 103
 
+    // Fixed 720p (16:9) render resolution for max FPS on 4GB RAM
+    private val TARGET_WIDTH = 1280
+    private val TARGET_HEIGHT = 720
+
     private lateinit var console: TextView
     private lateinit var scroll: ScrollView
     private lateinit var controlOverlay: PojavControlView
     private lateinit var closeOverlayBtn: Button
+
+    @Suppress("DEPRECATION")
+    private fun setFullscreen(enable: Boolean) {
+        if (enable) {
+            window.decorView.systemUiVisibility = (
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                    or View.SYSTEM_UI_FLAG_FULLSCREEN
+                    or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                    or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                    or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                    or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+            )
+        } else {
+            window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_VISIBLE
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -52,11 +73,11 @@ class MainActivity : Activity() {
         val safeXmx = try { NativeCore.getSafeXmxMb() } catch (_: Throwable) { 768 }
         val hwStatus = TextView(this).apply {
             text = try {
-                "\n${NativeCore.getHardwareReport()}\nAuto-Tuned JVM RAM: -Xmx${safeXmx}M\n"
+                "\n${NativeCore.getHardwareReport()}\nAuto-Tuned JVM RAM: -Xmx${safeXmx}M | Video: ${TARGET_WIDTH}x${TARGET_HEIGHT} (720p)\n"
             } catch (e: Throwable) {
                 "\nRust Core Error: ${e.message}\n"
             }
-            textSize = 12.5f
+            textSize = 12f
             setTextColor(Color.LTGRAY)
             gravity = Gravity.CENTER
         }
@@ -135,7 +156,7 @@ class MainActivity : Activity() {
         row2.addView(testCtrlBtn)
 
         console = TextView(this).apply {
-            text = "[Ready] Import Pojav JSON, Steve Skin, or Fabric Mods."
+            text = "[Ready] Resolution locked to ${TARGET_WIDTH}x${TARGET_HEIGHT} (720p, 16:9)."
             textSize = 11.5f
             typeface = Typeface.MONOSPACE
             setTextColor(Color.parseColor("#A5D6A7"))
@@ -153,11 +174,11 @@ class MainActivity : Activity() {
 
         controlOverlay = PojavControlView(this).apply {
             visibility = View.GONE
-            setBackgroundColor(Color.argb(200, 10, 10, 10))
+            setBackgroundColor(Color.argb(230, 10, 10, 10))
         }
 
         closeOverlayBtn = Button(this).apply {
-            text = "CLOSE OVERLAY"
+            text = "CLOSE"
             textSize = 11f
             setBackgroundColor(Color.parseColor("#C62828"))
             setTextColor(Color.WHITE)
@@ -165,6 +186,8 @@ class MainActivity : Activity() {
             setOnClickListener {
                 controlOverlay.visibility = View.GONE
                 visibility = View.GONE
+                setFullscreen(false)
+                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             }
         }
 
@@ -173,8 +196,8 @@ class MainActivity : Activity() {
         mainFrame.addView(closeOverlayBtn, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.WRAP_CONTENT,
             FrameLayout.LayoutParams.WRAP_CONTENT,
-            Gravity.TOP or Gravity.END
-        ).apply { setMargins(0, 40, 24, 0) })
+            Gravity.TOP or Gravity.CENTER_HORIZONTAL
+        ).apply { setMargins(0, 16, 0, 0) })
 
         setContentView(mainFrame)
 
@@ -211,12 +234,18 @@ class MainActivity : Activity() {
                 appendLog("Pehle 'IMPORT POJAV JSON' se apna control file select karo!")
                 return@setOnClickListener
             }
-            val count = controlOverlay.loadFromPojavJson(ctrlFile) { btnName ->
-                appendLog("Pojav Control Pressed: $btnName")
-            }
-            appendLog("Loaded $count buttons from Pojav JSON!")
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            setFullscreen(true)
             controlOverlay.visibility = View.VISIBLE
             closeOverlayBtn.visibility = View.VISIBLE
+
+            // Wait for fullscreen landscape layout before placing buttons
+            controlOverlay.postDelayed({
+                val count = controlOverlay.loadFromPojavJson(ctrlFile) { btnName ->
+                    appendLog("Pojav Control Pressed: $btnName")
+                }
+                appendLog("Loaded $count buttons in Fullscreen 720p mode!")
+            }, 300)
         }
     }
 
