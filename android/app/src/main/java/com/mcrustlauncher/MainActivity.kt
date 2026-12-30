@@ -172,9 +172,17 @@ class MainActivity : Activity() {
             ).apply { setMargins(0, 6, 0, 8) }
         }
 
+        val lastLogFile = File(filesDir, "latest.log")
+        val initialText = if (lastLogFile.exists() && lastLogFile.length() > 0) {
+            val lines = lastLogFile.readLines().takeLast(25).joinToString("\n")
+            "[Last Fabric Boot Log]\n$lines"
+        } else {
+            "[Ready] Tap PLAY to boot Fabric 1.21.1!"
+        }
+
         console = TextView(this).apply {
-            text = "[Ready] Tap PLAY — Fabric, Libraries & Java 21 will auto-setup & boot!"
-            textSize = 11.5f
+            text = initialText
+            textSize = 11f
             typeface = Typeface.MONOSPACE
             setTextColor(Color.parseColor("#A5D6A7"))
             setPadding(0, 10, 0, 10)
@@ -224,7 +232,7 @@ class MainActivity : Activity() {
             prefs.edit().putString("offline_user", uname).apply()
 
             playBtn.isEnabled = false
-            playBtn.text = "PREPARING & BOOTING..."
+            playBtn.text = "BOOTING FABRIC 1.21.1..."
             Thread {
                 try {
                     MinecraftDownloader.setup1211Fabric(filesDir) { appendLog(it) }
