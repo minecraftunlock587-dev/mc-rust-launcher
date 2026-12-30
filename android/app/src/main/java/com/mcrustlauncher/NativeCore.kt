@@ -7,4 +7,7 @@ object NativeCore {
 
     @JvmStatic
     external fun getHardwareReport(): String
+
+    @JvmStatic
+    external fun getSafeXmxMb(): Int
 }
