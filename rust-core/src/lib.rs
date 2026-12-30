@@ -3,14 +3,16 @@ use jni::objects::{JClass, JString};
 use jni::sys::{jint, jstring};
 use std::env;
 use std::ffi::{CStr, CString};
-use std::fs;
+use std::fs::{self, File};
 use std::os::raw::{c_char, c_int, c_void};
+use std::os::unix::io::AsRawFd;
 use std::path::Path;
 
 extern "C" {
     fn dlopen(filename: *const c_char, flag: c_int) -> *mut c_void;
     fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
     fn dlerror() -> *const c_char;
+    fn dup2(oldfd: c_int, newfd: c_int) -> c_int;
 }
 
 const RTLD_LAZY: c_int = 1;
@@ -90,19 +92,27 @@ pub extern "system" fn Java_com_mcrustlauncher_NativeCore_bootJvm(
     mut env: JNIEnv,
     _class: JClass,
     jre_home: JString,
+    mc_dir: JString,
     classpath: JString,
+    username: JString,
     xmx_mb: jint,
+    log_path: JString,
 ) -> jstring {
-    let jre_str: String = match env.get_string(&jre_home) {
-        Ok(s) => s.into(),
-        Err(e) => return env.new_string(format!("Path error: {}", e)).unwrap().into_raw(),
-    };
-    let cp_str: String = match env.get_string(&classpath) {
-        Ok(s) => s.into(),
-        Err(e) => return env.new_string(format!("Classpath error: {}", e)).unwrap().into_raw(),
-    };
+    let jre_str: String = env.get_string(&jre_home).map(Into::into).unwrap_or_default();
+    let mc_str: String = env.get_string(&mc_dir).map(Into::into).unwrap_or_default();
+    let cp_str: String = env.get_string(&classpath).map(Into::into).unwrap_or_default();
+    let user_str: String = env.get_string(&username).map(Into::into).unwrap_or_else(|_| "steve".into());
+    let log_str: String = env.get_string(&log_path).map(Into::into).unwrap_or_default();
 
-    // Set JAVA_HOME and LD_LIBRARY_PATH for OpenJDK 21
+    // Redirect stdout & stderr to latest.log so we can read Fabric's live output
+    if let Ok(log_file) = File::create(&log_str) {
+        let fd = log_file.as_raw_fd();
+        unsafe {
+            dup2(fd, 1);
+            dup2(fd, 2);
+        }
+    }
+
     let lib_dir = format!("{}/lib", jre_str);
     let server_dir = format!("{}/lib/server", jre_str);
     let ld_path = format!("{}:{}:/system/lib64:/vendor/lib64", server_dir, lib_dir);
@@ -116,10 +126,10 @@ pub extern "system" fn Java_com_mcrustlauncher_NativeCore_bootJvm(
 
     let jli_path = match jli_candidates.iter().find(|p| Path::new(p).exists()) {
         Some(p) => p.clone(),
-        None => return env.new_string(format!("ERROR: libjli.so not found in {}", jre_str)).unwrap().into_raw(),
+        None => return env.new_string("ERROR: libjli.so not found").unwrap().into_raw(),
     };
 
-    let c_jli = CString::new(jli_path.clone()).unwrap();
+    let c_jli = CString::new(jli_path).unwrap();
     let result_msg = unsafe {
         let handle = dlopen(c_jli.as_ptr(), RTLD_LAZY | RTLD_GLOBAL);
         if handle.is_null() {
@@ -134,24 +144,43 @@ pub extern "system" fn Java_com_mcrustlauncher_NativeCore_bootJvm(
             let sym_name = CString::new("JLI_Launch").unwrap();
             let sym = dlsym(handle, sym_name.as_ptr());
             if sym.is_null() {
-                "ERROR: JLI_Launch symbol not found in libjli.so".to_string()
+                "ERROR: JLI_Launch not found".to_string()
             } else {
                 let jli_launch: JliLaunchFn = std::mem::transmute(sym);
-                let arg0 = CString::new("java").unwrap();
-                let arg1 = CString::new(format!("-Xmx{}m", xmx_mb)).unwrap();
-                let arg2 = CString::new("-Djava.awt.headless=true").unwrap();
-                let arg3 = CString::new("-cp").unwrap();
-                let arg4 = CString::new(cp_str).unwrap();
-                let arg5 = CString::new("-version").unwrap();
+                let assets_dir = format!("{}/assets", mc_str);
 
-                let argv = [
-                    arg0.as_ptr(),
-                    arg1.as_ptr(),
-                    arg2.as_ptr(),
-                    arg3.as_ptr(),
-                    arg4.as_ptr(),
-                    arg5.as_ptr(),
+                let args_vec = vec![
+                    CString::new("java").unwrap(),
+                    CString::new(format!("-Xmx{}m", xmx_mb)).unwrap(),
+                    CString::new("-Xms256m").unwrap(),
+                    CString::new("-Djava.awt.headless=true").unwrap(),
+                    CString::new("-Dfabric.gameVersion=1.21.1").unwrap(),
+                    CString::new("-cp").unwrap(),
+                    CString::new(cp_str).unwrap(),
+                    CString::new("net.fabricmc.loader.impl.launch.knot.KnotClient").unwrap(),
+                    CString::new("--username").unwrap(),
+                    CString::new(user_str).unwrap(),
+                    CString::new("--version").unwrap(),
+                    CString::new("1.21.1-fabric").unwrap(),
+                    CString::new("--gameDir").unwrap(),
+                    CString::new(mc_str).unwrap(),
+                    CString::new("--assetsDir").unwrap(),
+                    CString::new(assets_dir).unwrap(),
+                    CString::new("--assetIndex").unwrap(),
+                    CString::new("17").unwrap(),
+                    CString::new("--uuid").unwrap(),
+                    CString::new("00000000-0000-0000-0000-000000000000").unwrap(),
+                    CString::new("--accessToken").unwrap(),
+                    CString::new("0").unwrap(),
+                    CString::new("--userType").unwrap(),
+                    CString::new("legacy").unwrap(),
+                    CString::new("--width").unwrap(),
+                    CString::new("1280").unwrap(),
+                    CString::new("--height").unwrap(),
+                    CString::new("720").unwrap(),
                 ];
+
+                let argv: Vec<*const c_char> = args_vec.iter().map(|s| s.as_ptr()).collect();
 
                 let full_ver = CString::new("21.0.0").unwrap();
                 let dot_ver = CString::new("21.0").unwrap();
@@ -174,7 +203,7 @@ pub extern "system" fn Java_com_mcrustlauncher_NativeCore_bootJvm(
                     0,
                     0,
                 );
-                format!("JLI_Launch finished with exit code: {} (libjli.so loaded ✓)", code)
+                format!("Fabric KnotClient exited with code: {}", code)
             }
         }
     };
