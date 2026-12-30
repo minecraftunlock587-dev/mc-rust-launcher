@@ -232,15 +232,19 @@ class MainActivity : Activity() {
             prefs.edit().putString("offline_user", uname).apply()
 
             playBtn.isEnabled = false
-            playBtn.text = "BOOTING FABRIC 1.21.1..."
+            playBtn.text = "PREPARING GAME..."
             Thread {
                 try {
                     MinecraftDownloader.setup1211Fabric(filesDir) { appendLog(it) }
                     JavaRuntimeManager.installJava21(filesDir) { appendLog(it) }
-                    GameLauncher.launchFabric(filesDir, safeXmx, uname) { appendLog(it) }
                     runOnUiThread {
                         playBtn.text = "▶  PLAY  (1.21.1 FABRIC)"
                         playBtn.isEnabled = true
+                        val intent = Intent(this, GameActivity::class.java).apply {
+                            putExtra("username", uname)
+                            putExtra("xmxMb", safeXmx)
+                        }
+                        startActivity(intent)
                     }
                 } catch (e: Throwable) {
                     appendLog("LAUNCH ERROR: ${e.message}")
