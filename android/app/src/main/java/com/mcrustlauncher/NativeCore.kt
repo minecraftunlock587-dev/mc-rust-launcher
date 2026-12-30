@@ -18,6 +18,7 @@ object NativeCore {
         classpath: String,
         username: String,
         xmxMb: Int,
-        logPath: String
+        logPath: String,
+        nativeLibDir: String
     ): String
 }
