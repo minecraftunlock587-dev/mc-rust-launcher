@@ -124,7 +124,7 @@ pub extern "system" fn Java_com_mcrustlauncher_NativeCore_bootJvm(
 
     let lib_dir = format!("{}/lib", jre_str);
     let server_dir = format!("{}/lib/server", jre_str);
-    let ld_path = format!("{}:{}:{}:/system/lib64:/vendor/lib64", native_dir, server_dir, lib_dir);
+    let ld_path = format!("{}:{}:/system/lib64:/vendor/lib64", server_dir, lib_dir);
     env::set_var("JAVA_HOME", &jre_str);
     env::set_var("LD_LIBRARY_PATH", &ld_path);
 
