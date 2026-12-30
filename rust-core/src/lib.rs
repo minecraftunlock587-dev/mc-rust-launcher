@@ -105,12 +105,14 @@ pub extern "system" fn Java_com_mcrustlauncher_NativeCore_bootJvm(
     username: JString,
     xmx_mb: jint,
     log_path: JString,
+    native_lib_dir: JString,
 ) -> jstring {
     let jre_str: String = env.get_string(&jre_home).map(Into::into).unwrap_or_default();
     let mc_str: String = env.get_string(&mc_dir).map(Into::into).unwrap_or_default();
     let cp_str: String = env.get_string(&classpath).map(Into::into).unwrap_or_default();
     let user_str: String = env.get_string(&username).map(Into::into).unwrap_or_else(|_| "steve".into());
     let log_str: String = env.get_string(&log_path).map(Into::into).unwrap_or_default();
+    let native_dir: String = env.get_string(&native_lib_dir).map(Into::into).unwrap_or_default();
 
     if let Ok(log_file) = File::create(&log_str) {
         let fd = log_file.as_raw_fd();
@@ -122,11 +124,10 @@ pub extern "system" fn Java_com_mcrustlauncher_NativeCore_bootJvm(
 
     let lib_dir = format!("{}/lib", jre_str);
     let server_dir = format!("{}/lib/server", jre_str);
-    let ld_path = format!("{}:{}:/system/lib64:/vendor/lib64", server_dir, lib_dir);
+    let ld_path = format!("{}:{}:{}:/system/lib64:/vendor/lib64", native_dir, server_dir, lib_dir);
     env::set_var("JAVA_HOME", &jre_str);
     env::set_var("LD_LIBRARY_PATH", &ld_path);
 
-    // Preload core OpenJDK .so libraries globally so Android linker resolves dependencies
     unsafe {
         let preload_order = [
             format!("{}/libjvm.so", server_dir),
@@ -179,7 +180,8 @@ pub extern "system" fn Java_com_mcrustlauncher_NativeCore_bootJvm(
                     CString::new(format!("-Xmx{}m", xmx_mb)).unwrap(),
                     CString::new("-Xms256m").unwrap(),
                     CString::new("-Djava.awt.headless=true").unwrap(),
-                    CString::new(format!("-Djava.library.path={}:{}", server_dir, lib_dir)).unwrap(),
+                    CString::new(format!("-Djava.library.path={}:{}:{}", native_dir, server_dir, lib_dir)).unwrap(),
+                    CString::new(format!("-Dorg.lwjgl.librarypath={}", native_dir)).unwrap(),
                     CString::new("-Dfabric.gameVersion=1.21.1").unwrap(),
                     CString::new("-cp").unwrap(),
                     CString::new(cp_str).unwrap(),
