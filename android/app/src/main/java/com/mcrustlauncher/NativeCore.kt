@@ -10,4 +10,7 @@ object NativeCore {
 
     @JvmStatic
     external fun getSafeXmxMb(): Int
+
+    @JvmStatic
+    external fun bootJvm(libJvmPath: String, classpath: String, xmxMb: Int): String
 }
