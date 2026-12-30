@@ -21,7 +21,13 @@ object GameLauncher {
         return jars.joinToString(":")
     }
 
-    fun launchFabric(baseDir: File, xmxMb: Int, username: String, log: (String) -> Unit) {
+    fun launchFabric(
+        baseDir: File,
+        nativeLibDir: String,
+        xmxMb: Int,
+        username: String,
+        log: (String) -> Unit
+    ) {
         val mcDir = File(baseDir, ".minecraft")
         File(mcDir, "assets").mkdirs()
 
@@ -33,8 +39,7 @@ object GameLauncher {
         val cp = buildClasspath(baseDir)
         val logFile = File(baseDir, "latest.log")
 
-        log("Launching Fabric KnotClient (1.21.1)...")
-        log("Log file: ${logFile.absolutePath}")
+        log("Launching Fabric 1.21.1 (Natives: $nativeLibDir)...")
 
         val result = NativeCore.bootJvm(
             jreHome.absolutePath,
@@ -42,7 +47,8 @@ object GameLauncher {
             cp,
             username,
             xmxMb,
-            logFile.absolutePath
+            logFile.absolutePath,
+            nativeLibDir
         )
         log(result)
     }
