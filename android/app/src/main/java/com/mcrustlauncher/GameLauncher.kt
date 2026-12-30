@@ -22,22 +22,28 @@ object GameLauncher {
     }
 
     fun launchFabric(baseDir: File, xmxMb: Int, username: String, log: (String) -> Unit) {
+        val mcDir = File(baseDir, ".minecraft")
+        File(mcDir, "assets").mkdirs()
+
         val jreDir = File(baseDir, "jre21")
         val libJvm = JavaRuntimeManager.findLibJvm(jreDir)
             ?: throw RuntimeException("libjvm.so not found! Java 21 install failed.")
 
-        // jreHome is 3 folders up from .../lib/server/libjvm.so
         val jreHome = libJvm.parentFile?.parentFile?.parentFile ?: jreDir
         val cp = buildClasspath(baseDir)
-        val jarCount = cp.split(":").count { it.isNotBlank() }
+        val logFile = File(baseDir, "latest.log")
 
-        log("Preparing Fabric 1.21.1 launch...")
-        log("Player: $username (Offline / Steve) | RAM: -Xmx${xmxMb}M")
-        log("Classpath loaded: $jarCount JAR files")
-        log("JRE Home: ${jreHome.absolutePath}")
-        log("Booting Java 21 via Rust JLI_Launch...")
+        log("Launching Fabric KnotClient (1.21.1)...")
+        log("Log file: ${logFile.absolutePath}")
 
-        val result = NativeCore.bootJvm(jreHome.absolutePath, cp, xmxMb)
+        val result = NativeCore.bootJvm(
+            jreHome.absolutePath,
+            mcDir.absolutePath,
+            cp,
+            username,
+            xmxMb,
+            logFile.absolutePath
+        )
         log(result)
     }
 }
