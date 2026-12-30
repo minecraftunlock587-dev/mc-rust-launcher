@@ -12,5 +12,12 @@ object NativeCore {
     external fun getSafeXmxMb(): Int
 
     @JvmStatic
-    external fun bootJvm(libJvmPath: String, classpath: String, xmxMb: Int): String
+    external fun bootJvm(
+        jreHome: String,
+        mcDir: String,
+        classpath: String,
+        username: String,
+        xmxMb: Int,
+        logPath: String
+    ): String
 }
