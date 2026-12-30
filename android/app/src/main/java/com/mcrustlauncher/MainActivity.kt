@@ -89,26 +89,20 @@ class MainActivity : Activity() {
             setTextColor(Color.WHITE)
             setHintTextColor(Color.GRAY)
             setBackgroundColor(Color.parseColor("#1E1E1E"))
-            setPadding(24, 16, 24, 16)
+            setPadding(24, 18, 24, 18)
             isSingleLine = true
         }
 
-        val downloadBtn = Button(this).apply {
-            text = "1. SETUP 1.21.1 + FABRIC"
+        val playBtn = Button(this).apply {
+            text = "▶  PLAY  (1.21.1 FABRIC)"
             setBackgroundColor(Color.parseColor("#2E7D32"))
             setTextColor(Color.WHITE)
-            textSize = 12.5f
-        }
-
-        val javaBtn = Button(this).apply {
-            text = "2. INSTALL JAVA 21 (ARM64)"
-            setBackgroundColor(Color.parseColor("#E65100"))
-            setTextColor(Color.WHITE)
-            textSize = 12.5f
+            textSize = 16f
+            typeface = Typeface.DEFAULT_BOLD
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { setMargins(0, 8, 0, 8) }
+            ).apply { setMargins(0, 14, 0, 12) }
         }
 
         val row1 = LinearLayout(this).apply {
@@ -179,7 +173,7 @@ class MainActivity : Activity() {
         }
 
         console = TextView(this).apply {
-            text = "[Ready] Tap '2. INSTALL JAVA 21 (ARM64)' to setup Java Engine."
+            text = "[Ready] Tap PLAY — Fabric, Libraries & Java 21 will auto-setup & boot!"
             textSize = 11.5f
             typeface = Typeface.MONOSPACE
             setTextColor(Color.parseColor("#A5D6A7"))
@@ -190,8 +184,7 @@ class MainActivity : Activity() {
         root.addView(title)
         root.addView(hwStatus)
         root.addView(userInput)
-        root.addView(downloadBtn)
-        root.addView(javaBtn)
+        root.addView(playBtn)
         root.addView(row1)
         root.addView(row2)
         root.addView(testCtrlBtn)
@@ -226,44 +219,26 @@ class MainActivity : Activity() {
 
         setContentView(mainFrame)
 
-        downloadBtn.setOnClickListener {
+        playBtn.setOnClickListener {
             val uname = userInput.text.toString().trim().ifEmpty { "steve" }
             prefs.edit().putString("offline_user", uname).apply()
-            appendLog("Offline Account Saved: $uname (Steve)")
-            downloadBtn.isEnabled = false
-            downloadBtn.text = "CHECKING FILES..."
+
+            playBtn.isEnabled = false
+            playBtn.text = "PREPARING & BOOTING..."
             Thread {
                 try {
                     MinecraftDownloader.setup1211Fabric(filesDir) { appendLog(it) }
-                    runOnUiThread {
-                        downloadBtn.text = "1.21.1 + FABRIC READY ✓"
-                        downloadBtn.isEnabled = true
-                    }
-                } catch (e: Throwable) {
-                    appendLog("ERROR: ${e.message}")
-                    runOnUiThread {
-                        downloadBtn.text = "RETRY SETUP"
-                        downloadBtn.isEnabled = true
-                    }
-                }
-            }.start()
-        }
-
-        javaBtn.setOnClickListener {
-            javaBtn.isEnabled = false
-            javaBtn.text = "INSTALLING JAVA 21..."
-            Thread {
-                try {
                     JavaRuntimeManager.installJava21(filesDir) { appendLog(it) }
+                    GameLauncher.launchFabric(filesDir, safeXmx, uname) { appendLog(it) }
                     runOnUiThread {
-                        javaBtn.text = "JAVA 21 ARM64 READY ✓"
-                        javaBtn.isEnabled = true
+                        playBtn.text = "▶  PLAY  (1.21.1 FABRIC)"
+                        playBtn.isEnabled = true
                     }
                 } catch (e: Throwable) {
-                    appendLog("JAVA ERROR: ${e.message}")
+                    appendLog("LAUNCH ERROR: ${e.message}")
                     runOnUiThread {
-                        javaBtn.text = "RETRY JAVA 21"
-                        javaBtn.isEnabled = true
+                        playBtn.text = "RETRY PLAY"
+                        playBtn.isEnabled = true
                     }
                 }
             }.start()
