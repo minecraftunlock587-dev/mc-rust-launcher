@@ -87,6 +87,14 @@ pub extern "system" fn Java_com_mcrustlauncher_NativeCore_getSafeXmxMb(
     safe.clamp(512, 1536) as jint
 }
 
+unsafe fn preload_lib(path: &str) {
+    if Path::new(path).exists() {
+        if let Ok(c_path) = CString::new(path) {
+            dlopen(c_path.as_ptr(), RTLD_LAZY | RTLD_GLOBAL);
+        }
+    }
+}
+
 #[no_mangle]
 pub extern "system" fn Java_com_mcrustlauncher_NativeCore_bootJvm(
     mut env: JNIEnv,
@@ -104,7 +112,6 @@ pub extern "system" fn Java_com_mcrustlauncher_NativeCore_bootJvm(
     let user_str: String = env.get_string(&username).map(Into::into).unwrap_or_else(|_| "steve".into());
     let log_str: String = env.get_string(&log_path).map(Into::into).unwrap_or_default();
 
-    // Redirect stdout & stderr to latest.log so we can read Fabric's live output
     if let Ok(log_file) = File::create(&log_str) {
         let fd = log_file.as_raw_fd();
         unsafe {
@@ -118,6 +125,24 @@ pub extern "system" fn Java_com_mcrustlauncher_NativeCore_bootJvm(
     let ld_path = format!("{}:{}:/system/lib64:/vendor/lib64", server_dir, lib_dir);
     env::set_var("JAVA_HOME", &jre_str);
     env::set_var("LD_LIBRARY_PATH", &ld_path);
+
+    // Preload core OpenJDK .so libraries globally so Android linker resolves dependencies
+    unsafe {
+        let preload_order = [
+            format!("{}/libjvm.so", server_dir),
+            format!("{}/libjimage.so", lib_dir),
+            format!("{}/libverify.so", lib_dir),
+            format!("{}/libjava.so", lib_dir),
+            format!("{}/libzip.so", lib_dir),
+            format!("{}/libnet.so", lib_dir),
+            format!("{}/libnio.so", lib_dir),
+            format!("{}/libmanagement.so", lib_dir),
+            format!("{}/libmanagement_ext.so", lib_dir),
+        ];
+        for p in &preload_order {
+            preload_lib(p);
+        }
+    }
 
     let jli_candidates = [
         format!("{}/lib/libjli.so", jre_str),
@@ -154,6 +179,7 @@ pub extern "system" fn Java_com_mcrustlauncher_NativeCore_bootJvm(
                     CString::new(format!("-Xmx{}m", xmx_mb)).unwrap(),
                     CString::new("-Xms256m").unwrap(),
                     CString::new("-Djava.awt.headless=true").unwrap(),
+                    CString::new(format!("-Djava.library.path={}:{}", server_dir, lib_dir)).unwrap(),
                     CString::new("-Dfabric.gameVersion=1.21.1").unwrap(),
                     CString::new("-cp").unwrap(),
                     CString::new(cp_str).unwrap(),
