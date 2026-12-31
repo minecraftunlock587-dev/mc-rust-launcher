@@ -51,7 +51,9 @@ class GameActivity : Activity() {
                     CallbackBridge.physicalHeight = 720
                     JREUtils.setupBridgeWindow(holder.surface)
                     CallbackBridge.nativeSendScreenSize(1280, 720)
-                } catch (_: Throwable) {}
+                } catch (e: Throwable) {
+                    File(filesDir, "bridge_err.txt").writeText(e.stackTraceToString())
+                }
 
                 if (!launched) {
                     launched = true
