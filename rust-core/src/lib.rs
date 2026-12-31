@@ -1,5 +1,5 @@
 use jni::JNIEnv;
-use jni::objects::{JClass, JString};
+use jni::objects::{JClass, JObject, JString};
 use jni::sys::{jint, jstring};
 use std::env;
 use std::ffi::{CStr, CString};
@@ -17,6 +17,8 @@ extern "C" {
 
 const RTLD_LAZY: c_int = 1;
 const RTLD_GLOBAL: c_int = 256;
+
+type SetupBridgeWindowFn = unsafe extern "C" fn(*mut c_void, *mut c_void, *mut c_void);
 
 type JliLaunchFn = unsafe extern "C" fn(
     argc: c_int,
@@ -87,6 +89,49 @@ pub extern "system" fn Java_com_mcrustlauncher_NativeCore_getSafeXmxMb(
     safe.clamp(512, 1536) as jint
 }
 
+#[no_mangle]
+pub extern "system" fn Java_com_mcrustlauncher_NativeCore_setGameSurface(
+    env: JNIEnv,
+    class: JClass,
+    surface: JObject,
+    width: jint,
+    height: jint,
+) -> jstring {
+    env::set_var("WINDOW_WIDTH", width.to_string());
+    env::set_var("WINDOW_HEIGHT", height.to_string());
+
+    let mut status = format!("Surface {}x{} registered", width, height);
+
+    unsafe {
+        if let Ok(c_mojo) = CString::new("libmojoexec.so") {
+            let handle = dlopen(c_mojo.as_ptr(), RTLD_LAZY | RTLD_GLOBAL);
+            if !handle.is_null() {
+                let candidates = [
+                    "Java_net_kdt_pojavlaunch_utils_JREUtils_setupBridgeWindow",
+                    "Java_org_lwjgl_glfw_CallbackBridge_nativeAttachThreadToOther",
+                ];
+                for sym_str in &candidates {
+                    if let Ok(c_sym) = CString::new(*sym_str) {
+                        let sym = dlsym(handle, c_sym.as_ptr());
+                        if !sym.is_null() && *sym_str == candidates[0] {
+                            let setup_fn: SetupBridgeWindowFn = std::mem::transmute(sym);
+                            setup_fn(
+                                env.get_raw() as *mut c_void,
+                                class.as_raw() as *mut c_void,
+                                surface.as_raw() as *mut c_void,
+                            );
+                            status = format!("BridgeWindow attached ({}x{})", width, height);
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    env.new_string(status).unwrap().into_raw()
+}
+
 unsafe fn preload_lib(path: &str) {
     if Path::new(path).exists() {
         if let Ok(c_path) = CString::new(path) {
@@ -122,7 +167,6 @@ pub extern "system" fn Java_com_mcrustlauncher_NativeCore_bootJvm(
         }
     }
 
-    // Create empty asset index 17.json if missing so Minecraft doesn't log resource index error
     let index_dir = format!("{}/assets/indexes", mc_str);
     let _ = fs::create_dir_all(&index_dir);
     let index_file = format!("{}/17.json", index_dir);
@@ -136,7 +180,6 @@ pub extern "system" fn Java_com_mcrustlauncher_NativeCore_bootJvm(
     env::set_var("JAVA_HOME", &jre_str);
     env::set_var("LD_LIBRARY_PATH", &ld_path);
 
-    // GL4ES / Pojav Renderer Environment Variables
     env::set_var("POJAV_RENDERER", "opengles2");
     env::set_var("LIBGL_ES", "2");
     env::set_var("LIBGL_GL", "21");
