@@ -201,7 +201,6 @@ pub extern "system" fn Java_com_mcrustlauncher_NativeCore_bootJvm(
             format!("{}/libmanagement_ext.so", lib_dir),
             format!("{}/libgl4es_114.so", native_dir),
             format!("{}/libpojavexec.so", native_dir),
-```[cite: 29, 30]
             format!("{}/libmojort.so", native_dir),
         ];
         for p in &preload_order {
