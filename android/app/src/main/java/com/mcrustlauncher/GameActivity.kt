@@ -8,6 +8,8 @@ import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
 import android.widget.FrameLayout
+import net.kdt.pojavlaunch.utils.JREUtils
+import org.lwjgl.glfw.CallbackBridge
 import java.io.File
 
 class GameActivity : Activity() {
@@ -42,7 +44,13 @@ class GameActivity : Activity() {
         surfaceView.holder.setFixedSize(1280, 720)
         surfaceView.holder.addCallback(object : SurfaceHolder.Callback {
             override fun surfaceCreated(holder: SurfaceHolder) {
-                NativeCore.setGameSurface(holder.surface, 1280, 720)
+                CallbackBridge.windowWidth = 1280
+                CallbackBridge.windowHeight = 720
+                CallbackBridge.physicalWidth = 1280
+                CallbackBridge.physicalHeight = 720
+                JREUtils.setupBridgeWindow(holder.surface)
+                CallbackBridge.nativeSendScreenSize(1280, 720)
+
                 if (!launched) {
                     launched = true
                     Thread {
@@ -58,10 +66,14 @@ class GameActivity : Activity() {
             }
 
             override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-                NativeCore.setGameSurface(holder.surface, 1280, 720)
+                CallbackBridge.nativeSendScreenSize(1280, 720)
             }
 
-            override fun surfaceDestroyed(holder: SurfaceHolder) {}
+            override fun surfaceDestroyed(holder: SurfaceHolder) {
+                try {
+                    JREUtils.releaseBridgeWindow()
+                } catch (_: Throwable) {}
+            }
         })
 
         val controlOverlay = PojavControlView(this)
