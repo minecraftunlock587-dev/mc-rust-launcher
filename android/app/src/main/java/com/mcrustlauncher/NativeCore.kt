@@ -4,6 +4,9 @@ import android.view.Surface
 
 object NativeCore {
     init {
+        try {
+            System.loadLibrary("pojavexec")
+        } catch (_: Throwable) {}
         System.loadLibrary("mclauncher_core")
     }
 
