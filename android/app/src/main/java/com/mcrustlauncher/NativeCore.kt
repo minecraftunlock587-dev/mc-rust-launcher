@@ -1,5 +1,7 @@
 package com.mcrustlauncher
 
+import android.view.Surface
+
 object NativeCore {
     init {
         System.loadLibrary("mclauncher_core")
@@ -10,6 +12,9 @@ object NativeCore {
 
     @JvmStatic
     external fun getSafeXmxMb(): Int
+
+    @JvmStatic
+    external fun setGameSurface(surface: Surface, width: Int, height: Int): String
 
     @JvmStatic
     external fun bootJvm(
