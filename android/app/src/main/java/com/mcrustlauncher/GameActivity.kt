@@ -1,10 +1,12 @@
 package com.mcrustlauncher
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.pm.ActivityInfo
 import android.graphics.Color
 import android.os.Bundle
 import android.system.Os
+import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
@@ -17,6 +19,10 @@ import java.io.File
 class GameActivity : Activity() {
 
     private var launched = false
+    private var lastTouchX = 0f
+    private var lastTouchY = 0f
+    private var virtualCursorX = 640f
+    private var virtualCursorY = 360f
 
     @Suppress("DEPRECATION")
     private fun hideSystemUI() {
@@ -30,6 +36,7 @@ class GameActivity : Activity() {
         )
     }
 
+    @SuppressLint("ClickableViewAccessibility")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
@@ -61,6 +68,47 @@ class GameActivity : Activity() {
 
         val surfaceView = SurfaceView(this)
         surfaceView.holder.setFixedSize(1280, 720)
+
+        surfaceView.setOnTouchListener { v, event ->
+            val w = v.width.coerceAtLeast(1)
+            val h = v.height.coerceAtLeast(1)
+
+            if (!CallbackBridge.isGrabbing) {
+                val gameX = (event.x / w) * 1280f
+                val gameY = (event.y / h) * 720f
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        CallbackBridge.nativeSendCursorPos(gameX, gameY)
+                        CallbackBridge.nativeSendMouseButton(0, 1, 0)
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        CallbackBridge.nativeSendCursorPos(gameX, gameY)
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        CallbackBridge.nativeSendCursorPos(gameX, gameY)
+                        CallbackBridge.nativeSendMouseButton(0, 0, 0)
+                    }
+                }
+            } else {
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        lastTouchX = event.x
+                        lastTouchY = event.y
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        val dx = (event.x - lastTouchX) * 1.5f
+                        val dy = (event.y - lastTouchY) * 1.5f
+                        lastTouchX = event.x
+                        lastTouchY = event.y
+                        virtualCursorX += dx
+                        virtualCursorY += dy
+                        CallbackBridge.nativeSendCursorPos(virtualCursorX, virtualCursorY)
+                    }
+                }
+            }
+            true
+        }
+
         surfaceView.holder.addCallback(object : SurfaceHolder.Callback {
             override fun surfaceCreated(holder: SurfaceHolder) {
                 try {
@@ -78,15 +126,6 @@ class GameActivity : Activity() {
 
                 if (!launched) {
                     launched = true
-
-                    Thread {
-                        try {
-                            Thread.sleep(1500)
-                            val logFile = File(filesDir, "latest.log").absolutePath
-                            Runtime.getRuntime().exec(arrayOf("sh", "-c", "logcat -v brief *:E >> $logFile"))
-                        } catch (_: Throwable) {}
-                    }.start()
-
                     Thread {
                         try {
                             val mcDir = File(filesDir, ".minecraft")
