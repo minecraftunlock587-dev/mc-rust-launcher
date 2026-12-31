@@ -41,9 +41,12 @@ class GameActivity : Activity() {
 
         try {
             Os.setenv("POJAV_RENDERER", "opengles2", true)
+            Os.setenv("RENDERER", "opengles2", true)
             Os.setenv("POJAV_NATIVEDIR", nativeDir, true)
             Os.setenv("LIBGL_ES", "2", true)
             Os.setenv("LIBGL_GL", "21", true)
+            Os.setenv("LIBGL_NOERROR", "1", true)
+            Os.setenv("LIBGL_SHADERCONVERTER", "1", true)
             Os.setenv("LIBGL_NAME", "$nativeDir/libgl4es_114.so", true)
             Os.setenv("WINDOW_WIDTH", "1280", true)
             Os.setenv("WINDOW_HEIGHT", "720", true)
@@ -72,6 +75,15 @@ class GameActivity : Activity() {
 
                 if (!launched) {
                     launched = true
+
+                    Thread {
+                        try {
+                            Thread.sleep(1500)
+                            val logFile = File(filesDir, "latest.log").absolutePath
+                            Runtime.getRuntime().exec(arrayOf("sh", "-c", "logcat -v brief *:E >> $logFile"))
+                        } catch (_: Throwable) {}
+                    }.start()
+
                     Thread {
                         try {
                             val mcDir = File(filesDir, ".minecraft")
