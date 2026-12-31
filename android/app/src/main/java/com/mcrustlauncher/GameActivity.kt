@@ -48,6 +48,7 @@ class GameActivity : Activity() {
                 CallbackBridge.windowHeight = 720
                 CallbackBridge.physicalWidth = 1280
                 CallbackBridge.physicalHeight = 720
+                CallbackBridge.nativeAttachThreadToOther(true, false)
                 JREUtils.setupBridgeWindow(holder.surface)
                 CallbackBridge.nativeSendScreenSize(1280, 720)
 
