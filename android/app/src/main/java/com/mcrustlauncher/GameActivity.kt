@@ -44,13 +44,14 @@ class GameActivity : Activity() {
         surfaceView.holder.setFixedSize(1280, 720)
         surfaceView.holder.addCallback(object : SurfaceHolder.Callback {
             override fun surfaceCreated(holder: SurfaceHolder) {
-                CallbackBridge.windowWidth = 1280
-                CallbackBridge.windowHeight = 720
-                CallbackBridge.physicalWidth = 1280
-                CallbackBridge.physicalHeight = 720
-                CallbackBridge.nativeAttachThreadToOther(true, false)
-                JREUtils.setupBridgeWindow(holder.surface)
-                CallbackBridge.nativeSendScreenSize(1280, 720)
+                try {
+                    CallbackBridge.windowWidth = 1280
+                    CallbackBridge.windowHeight = 720
+                    CallbackBridge.physicalWidth = 1280
+                    CallbackBridge.physicalHeight = 720
+                    JREUtils.setupBridgeWindow(holder.surface)
+                    CallbackBridge.nativeSendScreenSize(1280, 720)
+                } catch (_: Throwable) {}
 
                 if (!launched) {
                     launched = true
@@ -67,7 +68,9 @@ class GameActivity : Activity() {
             }
 
             override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-                CallbackBridge.nativeSendScreenSize(1280, 720)
+                try {
+                    CallbackBridge.nativeSendScreenSize(1280, 720)
+                } catch (_: Throwable) {}
             }
 
             override fun surfaceDestroyed(holder: SurfaceHolder) {
