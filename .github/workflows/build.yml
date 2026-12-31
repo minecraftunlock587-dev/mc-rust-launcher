@@ -1,4 +1,4 @@
-name: Build MC Rust Launcher (ARM64)
+name: Build MC Rust Launcher APK
 
 on:
   push:
@@ -8,11 +8,9 @@ on:
 jobs:
   build-apk:
     runs-on: ubuntu-latest
-    env:
-      CARGO_TERM_COLOR: always
 
     steps:
-      - name: Checkout repository
+      - name: Checkout Repo
         uses: actions/checkout@v4
 
       - name: Setup JDK 17
@@ -21,7 +19,13 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Setup Rust (aarch64-linux-android)
+      - name: Setup Android SDK & NDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install NDK
+        run: sdkmanager "ndk;26.3.11579264"
+
+      - name: Setup Rust (ARM64 Android)
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android
@@ -29,15 +33,23 @@ jobs:
       - name: Install cargo-ndk
         run: cargo install cargo-ndk
 
-      - name: Compile Rust Core (libmclauncher_core.so)
-        working-directory: rust-core
+      - name: Build Rust Core (.so)
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_SDK_ROOT }}/ndk/26.3.11579264
         run: |
-          mkdir -p ../android/app/src/main/jniLibs/arm64-v8a
-          cargo ndk \
-            -t arm64-v8a \
-            --platform 26 \
-            -o ../android/app/src/main/jniLibs \
-            build --release
+          mkdir -p android/app/src/main/jniLibs/arm64-v8a
+          cd rust-core
+          cargo ndk -t arm64-v8a -o ../android/app/src/main/jniLibs build --release
+
+      - name: Download & Pack LWJGL 3.3.3 ARM64 Natives
+        run: |
+          mkdir -p /tmp/lwjgl android/app/src/main/jniLibs/arm64-v8a
+          BASE="https://repo1.maven.org/maven2/org/lwjgl"
+          for mod in lwjgl lwjgl-opengl lwjgl-stb lwjgl-tinyfd lwjgl-openal; do
+            curl -L -o "/tmp/lwjgl/${mod}.jar" "${BASE}/${mod}/3.3.3/${mod}-3.3.3-natives-linux-arm64.jar"
+            unzip -o -j "/tmp/lwjgl/${mod}.jar" "*.so" -d android/app/src/main/jniLibs/arm64-v8a/ || true
+          done
+          ls -la android/app/src/main/jniLibs/arm64-v8a/
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -46,12 +58,10 @@ jobs:
 
       - name: Build Debug APK
         working-directory: android
-        run: gradle assembleDebug --no-daemon
+        run: gradle assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: mc-rust-launcher-arm64
+          name: mc-rust-launcher-debug
           path: android/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 14
