@@ -4,6 +4,7 @@
 
     <application
         android:label="MC Rust Launcher"
+        android:extractNativeLibs="true"
         android:allowNativeHeapPointerTagging="false"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
         <activity
