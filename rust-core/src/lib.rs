@@ -181,6 +181,8 @@ pub extern "system" fn Java_com_mcrustlauncher_NativeCore_bootJvm(
     env::set_var("LD_LIBRARY_PATH", &ld_path);
 
     env::set_var("POJAV_RENDERER", "opengles2");
+    env::set_var("POJAV_NATIVEDIR", &native_dir);
+    env::set_var("LIBGL_DEBUG", "1");
     env::set_var("WINDOW_WIDTH", "1280");
     env::set_var("WINDOW_HEIGHT", "720");
     env::set_var("LIBGL_ES", "2");
