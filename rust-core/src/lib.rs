@@ -122,11 +122,28 @@ pub extern "system" fn Java_com_mcrustlauncher_NativeCore_bootJvm(
         }
     }
 
+    // Create empty asset index 17.json if missing so Minecraft doesn't log resource index error
+    let index_dir = format!("{}/assets/indexes", mc_str);
+    let _ = fs::create_dir_all(&index_dir);
+    let index_file = format!("{}/17.json", index_dir);
+    if !Path::new(&index_file).exists() {
+        let _ = fs::write(&index_file, "{\"objects\":{}}");
+    }
+
     let lib_dir = format!("{}/lib", jre_str);
     let server_dir = format!("{}/lib/server", jre_str);
     let ld_path = format!("{}:{}:/system/lib64:/vendor/lib64", server_dir, lib_dir);
     env::set_var("JAVA_HOME", &jre_str);
     env::set_var("LD_LIBRARY_PATH", &ld_path);
+
+    // GL4ES / Pojav Renderer Environment Variables
+    env::set_var("POJAV_RENDERER", "opengles2");
+    env::set_var("LIBGL_ES", "2");
+    env::set_var("LIBGL_GL", "21");
+    env::set_var("LIBGL_MIPMAP", "3");
+    env::set_var("LIBGL_NORMALIZE", "1");
+    env::set_var("LIBGL_VSYNC", "0");
+    env::set_var("LIBGL_NAME", format!("{}/libgl4es_114.so", native_dir));
 
     unsafe {
         let preload_order = [
@@ -139,6 +156,9 @@ pub extern "system" fn Java_com_mcrustlauncher_NativeCore_bootJvm(
             format!("{}/libnio.so", lib_dir),
             format!("{}/libmanagement.so", lib_dir),
             format!("{}/libmanagement_ext.so", lib_dir),
+            format!("{}/libgl4es_114.so", native_dir),
+            format!("{}/libmojoexec.so", native_dir),
+            format!("{}/libmojort.so", native_dir),
         ];
         for p in &preload_order {
             preload_lib(p);
@@ -182,6 +202,7 @@ pub extern "system" fn Java_com_mcrustlauncher_NativeCore_bootJvm(
                     CString::new("-Djava.awt.headless=true").unwrap(),
                     CString::new(format!("-Djava.library.path={}:{}:{}", native_dir, server_dir, lib_dir)).unwrap(),
                     CString::new(format!("-Dorg.lwjgl.librarypath={}", native_dir)).unwrap(),
+                    CString::new(format!("-Dorg.lwjgl.opengl.libname={}/libgl4es_114.so", native_dir)).unwrap(),
                     CString::new("-Dfabric.gameVersion=1.21.1").unwrap(),
                     CString::new("-cp").unwrap(),
                     CString::new(cp_str).unwrap(),
