@@ -41,6 +41,9 @@ class GameActivity : Activity() {
 
         try {
             Os.setenv("POJAV_RENDERER", "opengles2", true)
+            Os.setenv("FORCE_VSYNC", "false", true)
+            Os.setenv("POJAV_VSYNC_IN_ZINK", "0", true)
+            Os.setenv("POJAV_BIG_CORE_AFFINITY", "0", true)
             Os.setenv("RENDERER", "opengles2", true)
             Os.setenv("POJAV_NATIVEDIR", nativeDir, true)
             Os.setenv("LIBGL_ES", "2", true)
