@@ -37,7 +37,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          mkdir -p /tmp/pojav android/app/src/main/jniLibs/arm64-v8a
+          mkdir -p /tmp/pojav android/app/src/main/jniLibs/arm64-v8a android/app/src/main/assets
           APK_URL=$(curl -s -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/PojavLauncherTeam/PojavLauncher/releases/latest | jq -r '.assets[] | select(.name | endswith(".apk")) | .browser_download_url' | head -n 1)
           echo "Downloading APK: $APK_URL"
           curl -L -o /tmp/pojav/pojav.apk "$APK_URL"
@@ -45,7 +45,9 @@ jobs:
           unzip -o -j /tmp/pojav/pojav.apk "lib/arm64-v8a/libglfw.so" -d android/app/src/main/jniLibs/arm64-v8a/ || true
           unzip -o -j /tmp/pojav/pojav.apk "lib/arm64-v8a/libpojavexec*.so" -d android/app/src/main/jniLibs/arm64-v8a/ || true
           unzip -o -j /tmp/pojav/pojav.apk "lib/arm64-v8a/libgl4es_114.so" -d android/app/src/main/jniLibs/arm64-v8a/ || true
+          unzip -o -j /tmp/pojav/pojav.apk "*lwjgl-glfw-classes.jar" -d android/app/src/main/assets/ || true
           ls -la android/app/src/main/jniLibs/arm64-v8a/
+          ls -la android/app/src/main/assets/
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
