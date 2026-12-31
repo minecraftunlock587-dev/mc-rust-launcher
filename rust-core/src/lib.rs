@@ -103,7 +103,7 @@ pub extern "system" fn Java_com_mcrustlauncher_NativeCore_setGameSurface(
     let mut status = format!("Surface {}x{} registered", width, height);
 
     unsafe {
-        if let Ok(c_mojo) = CString::new("libmojoexec.so") {
+        if let Ok(c_mojo) = CString::new("libpojavexec.so") {
             let handle = dlopen(c_mojo.as_ptr(), RTLD_LAZY | RTLD_GLOBAL);
             if !handle.is_null() {
                 let candidates = [
@@ -200,7 +200,8 @@ pub extern "system" fn Java_com_mcrustlauncher_NativeCore_bootJvm(
             format!("{}/libmanagement.so", lib_dir),
             format!("{}/libmanagement_ext.so", lib_dir),
             format!("{}/libgl4es_114.so", native_dir),
-            format!("{}/libmojoexec.so", native_dir),
+            format!("{}/libpojavexec.so", native_dir),
+```[cite: 29, 30]
             format!("{}/libmojort.so", native_dir),
         ];
         for p in &preload_order {
