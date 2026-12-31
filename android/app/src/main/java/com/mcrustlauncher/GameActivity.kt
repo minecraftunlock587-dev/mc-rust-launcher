@@ -4,10 +4,12 @@ import android.app.Activity
 import android.content.pm.ActivityInfo
 import android.graphics.Color
 import android.os.Bundle
+import android.system.Os
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
 import android.widget.FrameLayout
+import android.widget.Toast
 import net.kdt.pojavlaunch.utils.JREUtils
 import org.lwjgl.glfw.CallbackBridge
 import java.io.File
@@ -35,6 +37,17 @@ class GameActivity : Activity() {
 
         val username = intent.getStringExtra("username") ?: "steve"
         val xmxMb = intent.getIntExtra("xmxMb", 768)
+        val nativeDir = applicationInfo.nativeLibraryDir
+
+        try {
+            Os.setenv("POJAV_RENDERER", "opengles2", true)
+            Os.setenv("POJAV_NATIVEDIR", nativeDir, true)
+            Os.setenv("LIBGL_ES", "2", true)
+            Os.setenv("LIBGL_GL", "21", true)
+            Os.setenv("LIBGL_NAME", "$nativeDir/libgl4es_114.so", true)
+            Os.setenv("WINDOW_WIDTH", "1280", true)
+            Os.setenv("WINDOW_HEIGHT", "720", true)
+        } catch (_: Throwable) {}
 
         val root = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
@@ -52,7 +65,9 @@ class GameActivity : Activity() {
                     JREUtils.setupBridgeWindow(holder.surface)
                     CallbackBridge.nativeSendScreenSize(1280, 720)
                 } catch (e: Throwable) {
-                    File(filesDir, "bridge_err.txt").writeText(e.stackTraceToString())
+                    runOnUiThread {
+                        Toast.makeText(this@GameActivity, "BridgeErr: ${e.message}", Toast.LENGTH_LONG).show()
+                    }
                 }
 
                 if (!launched) {
@@ -71,7 +86,7 @@ class GameActivity : Activity() {
 
                         GameLauncher.launchFabric(
                             baseDir = filesDir,
-                            nativeLibDir = applicationInfo.nativeLibraryDir,
+                            nativeLibDir = nativeDir,
                             xmxMb = xmxMb,
                             username = username
                         ) { _ -> }
