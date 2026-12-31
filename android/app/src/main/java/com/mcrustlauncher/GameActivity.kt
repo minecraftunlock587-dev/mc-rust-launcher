@@ -56,6 +56,17 @@ class GameActivity : Activity() {
                 if (!launched) {
                     launched = true
                     Thread {
+                        try {
+                            val mcDir = File(filesDir, ".minecraft")
+                            mcDir.mkdirs()
+                            val bridgeJar = File(mcDir, "lwjgl-glfw-classes.jar")
+                            assets.open("lwjgl-glfw-classes.jar").use { input ->
+                                bridgeJar.outputStream().use { output ->
+                                    input.copyTo(output)
+                                }
+                            }
+                        } catch (_: Throwable) {}
+
                         GameLauncher.launchFabric(
                             baseDir = filesDir,
                             nativeLibDir = applicationInfo.nativeLibraryDir,
