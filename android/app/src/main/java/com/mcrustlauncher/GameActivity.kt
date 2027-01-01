@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.pm.ActivityInfo
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.system.Os
 import android.view.MotionEvent
@@ -15,12 +16,16 @@ import android.widget.Toast
 import net.kdt.pojavlaunch.utils.JREUtils
 import org.lwjgl.glfw.CallbackBridge
 import java.io.File
+import kotlin.math.abs
 
 class GameActivity : Activity() {
 
     private var launched = false
+    private var activePointerId = MotionEvent.INVALID_POINTER_ID
     private var lastTouchX = 0f
     private var lastTouchY = 0f
+    private var downTouchX = 0f
+    private var downTouchY = 0f
     private var virtualCursorX = 802f
     private var virtualCursorY = 360f
     private var forceVirtualMouse = false
@@ -68,6 +73,23 @@ class GameActivity : Activity() {
 
         val root = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
+            isMotionEventSplittingEnabled = true
+        }
+
+        val cursorView = View(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.WHITE)
+                setStroke(3, Color.BLACK)
+            }
+            visibility = View.GONE
+            isClickable = false
+            isFocusable = false
+        }
+
+        fun updateCursorVisual(screenW: Int, screenH: Int) {
+            cursorView.translationX = (virtualCursorX / gameWidth.toFloat()) * screenW - 12f
+            cursorView.translationY = (virtualCursorY / gameHeight.toFloat()) * screenH - 12f
         }
 
         val surfaceView = SurfaceView(this)
@@ -77,36 +99,74 @@ class GameActivity : Activity() {
             val w = v.width.coerceAtLeast(1)
             val h = v.height.coerceAtLeast(1)
 
-            if (!CallbackBridge.isGrabbing && !forceVirtualMouse) {
-                val gameX = (event.x / w) * gameWidth.toFloat()
-                val gameY = (event.y / h) * gameHeight.toFloat()
-                when (event.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> {
-                        CallbackBridge.nativeSendCursorPos(gameX, gameY)
-                        CallbackBridge.nativeSendMouseButton(0, 1, 0)
-                    }
-                    MotionEvent.ACTION_MOVE -> {
-                        CallbackBridge.nativeSendCursorPos(gameX, gameY)
-                    }
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                        CallbackBridge.nativeSendCursorPos(gameX, gameY)
-                        CallbackBridge.nativeSendMouseButton(0, 0, 0)
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                    val idx = event.actionIndex
+                    if (activePointerId == MotionEvent.INVALID_POINTER_ID) {
+                        activePointerId = event.getPointerId(idx)
+                        val px = event.getX(idx)
+                        val py = event.getY(idx)
+                        lastTouchX = px
+                        lastTouchY = py
+                        downTouchX = px
+                        downTouchY = py
+
+                        if (!CallbackBridge.isGrabbing && !forceVirtualMouse) {
+                            val gameX = (px / w) * gameWidth.toFloat()
+                            val gameY = (py / h) * gameHeight.toFloat()
+                            CallbackBridge.nativeSendCursorPos(gameX, gameY)
+                            CallbackBridge.nativeSendMouseButton(0, 1, 0)
+                        }
                     }
                 }
-            } else {
-                when (event.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> {
-                        lastTouchX = event.x
-                        lastTouchY = event.y
+
+                MotionEvent.ACTION_MOVE -> {
+                    val idx = event.findPointerIndex(activePointerId)
+                    if (idx >= 0) {
+                        val px = event.getX(idx)
+                        val py = event.getY(idx)
+
+                        if (!CallbackBridge.isGrabbing && !forceVirtualMouse) {
+                            val gameX = (px / w) * gameWidth.toFloat()
+                            val gameY = (py / h) * gameHeight.toFloat()
+                            CallbackBridge.nativeSendCursorPos(gameX, gameY)
+                        } else {
+                            val dx = (px - lastTouchX) * 1.4f
+                            val dy = (py - lastTouchY) * 1.4f
+                            lastTouchX = px
+                            lastTouchY = py
+
+                            if (forceVirtualMouse && !CallbackBridge.isGrabbing) {
+                                virtualCursorX = (virtualCursorX + dx).coerceIn(0f, gameWidth.toFloat())
+                                virtualCursorY = (virtualCursorY + dy).coerceIn(0f, gameHeight.toFloat())
+                                updateCursorVisual(w, h)
+                            } else {
+                                virtualCursorX += dx
+                                virtualCursorY += dy
+                            }
+                            CallbackBridge.nativeSendCursorPos(virtualCursorX, virtualCursorY)
+                        }
                     }
-                    MotionEvent.ACTION_MOVE -> {
-                        val dx = (event.x - lastTouchX) * 1.5f
-                        val dy = (event.y - lastTouchY) * 1.5f
-                        lastTouchX = event.x
-                        lastTouchY = event.y
-                        virtualCursorX += dx
-                        virtualCursorY += dy
-                        CallbackBridge.nativeSendCursorPos(virtualCursorX, virtualCursorY)
+                }
+
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_CANCEL -> {
+                    val idx = event.actionIndex
+                    if (event.getPointerId(idx) == activePointerId) {
+                        val px = event.getX(idx)
+                        val py = event.getY(idx)
+                        activePointerId = MotionEvent.INVALID_POINTER_ID
+
+                        if (!CallbackBridge.isGrabbing && !forceVirtualMouse) {
+                            val gameX = (px / w) * gameWidth.toFloat()
+                            val gameY = (py / h) * gameHeight.toFloat()
+                            CallbackBridge.nativeSendCursorPos(gameX, gameY)
+                            CallbackBridge.nativeSendMouseButton(0, 0, 0)
+                        } else if (forceVirtualMouse && !CallbackBridge.isGrabbing) {
+                            if (abs(px - downTouchX) < 18f && abs(py - downTouchY) < 18f) {
+                                CallbackBridge.nativeSendMouseButton(0, 1, 0)
+                                CallbackBridge.nativeSendMouseButton(0, 0, 0)
+                            }
+                        }
                     }
                 }
             }
@@ -167,8 +227,13 @@ class GameActivity : Activity() {
         })
 
         val controlOverlay = PojavControlView(this).apply {
+            isMotionEventSplittingEnabled = true
             onMouseToggle = {
                 forceVirtualMouse = !forceVirtualMouse
+                cursorView.visibility = if (forceVirtualMouse) View.VISIBLE else View.GONE
+                if (forceVirtualMouse) {
+                    updateCursorVisual(surfaceView.width.coerceAtLeast(1), surfaceView.height.coerceAtLeast(1))
+                }
                 Toast.makeText(
                     this@GameActivity,
                     if (forceVirtualMouse) "Mouse Mode: ON" else "Mouse Mode: OFF",
@@ -180,6 +245,7 @@ class GameActivity : Activity() {
 
         root.addView(surfaceView)
         root.addView(controlOverlay)
+        root.addView(cursorView, FrameLayout.LayoutParams(24, 24))
         setContentView(root)
 
         if (ctrlFile.exists()) {
