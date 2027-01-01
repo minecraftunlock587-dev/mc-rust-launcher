@@ -21,8 +21,12 @@ class GameActivity : Activity() {
     private var launched = false
     private var lastTouchX = 0f
     private var lastTouchY = 0f
-    private var virtualCursorX = 640f
+    private var virtualCursorX = 802f
     private var virtualCursorY = 360f
+    private var forceVirtualMouse = false
+
+    private val gameWidth = 1604
+    private val gameHeight = 720
 
     @Suppress("DEPRECATION")
     private fun hideSystemUI() {
@@ -58,8 +62,8 @@ class GameActivity : Activity() {
             Os.setenv("LIBGL_NOERROR", "1", true)
             Os.setenv("LIBGL_SHADERCONVERTER", "1", true)
             Os.setenv("LIBGL_NAME", "$nativeDir/libgl4es_114.so", true)
-            Os.setenv("WINDOW_WIDTH", "1280", true)
-            Os.setenv("WINDOW_HEIGHT", "720", true)
+            Os.setenv("WINDOW_WIDTH", gameWidth.toString(), true)
+            Os.setenv("WINDOW_HEIGHT", gameHeight.toString(), true)
         } catch (_: Throwable) {}
 
         val root = FrameLayout(this).apply {
@@ -67,15 +71,15 @@ class GameActivity : Activity() {
         }
 
         val surfaceView = SurfaceView(this)
-        surfaceView.holder.setFixedSize(1280, 720)
+        surfaceView.holder.setFixedSize(gameWidth, gameHeight)
 
         surfaceView.setOnTouchListener { v, event ->
             val w = v.width.coerceAtLeast(1)
             val h = v.height.coerceAtLeast(1)
 
-            if (!CallbackBridge.isGrabbing) {
-                val gameX = (event.x / w) * 1280f
-                val gameY = (event.y / h) * 720f
+            if (!CallbackBridge.isGrabbing && !forceVirtualMouse) {
+                val gameX = (event.x / w) * gameWidth.toFloat()
+                val gameY = (event.y / h) * gameHeight.toFloat()
                 when (event.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
                         CallbackBridge.nativeSendCursorPos(gameX, gameY)
@@ -112,12 +116,12 @@ class GameActivity : Activity() {
         surfaceView.holder.addCallback(object : SurfaceHolder.Callback {
             override fun surfaceCreated(holder: SurfaceHolder) {
                 try {
-                    CallbackBridge.windowWidth = 1280
-                    CallbackBridge.windowHeight = 720
-                    CallbackBridge.physicalWidth = 1280
-                    CallbackBridge.physicalHeight = 720
+                    CallbackBridge.windowWidth = gameWidth
+                    CallbackBridge.windowHeight = gameHeight
+                    CallbackBridge.physicalWidth = gameWidth
+                    CallbackBridge.physicalHeight = gameHeight
                     JREUtils.setupBridgeWindow(holder.surface)
-                    CallbackBridge.nativeSendScreenSize(1280, 720)
+                    CallbackBridge.nativeSendScreenSize(gameWidth, gameHeight)
                 } catch (e: Throwable) {
                     runOnUiThread {
                         Toast.makeText(this@GameActivity, "BridgeErr: ${e.message}", Toast.LENGTH_LONG).show()
@@ -151,7 +155,7 @@ class GameActivity : Activity() {
 
             override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
                 try {
-                    CallbackBridge.nativeSendScreenSize(1280, 720)
+                    CallbackBridge.nativeSendScreenSize(gameWidth, gameHeight)
                 } catch (_: Throwable) {}
             }
 
@@ -162,7 +166,16 @@ class GameActivity : Activity() {
             }
         })
 
-        val controlOverlay = PojavControlView(this)
+        val controlOverlay = PojavControlView(this).apply {
+            onMouseToggle = {
+                forceVirtualMouse = !forceVirtualMouse
+                Toast.makeText(
+                    this@GameActivity,
+                    if (forceVirtualMouse) "Mouse Mode: ON" else "Mouse Mode: OFF",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
         val ctrlFile = File(filesDir, "controls/default.json")
 
         root.addView(surfaceView)
