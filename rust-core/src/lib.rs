@@ -182,8 +182,7 @@ pub extern "system" fn Java_com_mcrustlauncher_NativeCore_bootJvm(
 
     env::set_var("POJAV_RENDERER", "opengles2");
     env::set_var("POJAV_NATIVEDIR", &native_dir);
-    env::set_var("LIBGL_DEBUG", "1");
-    env::set_var("WINDOW_WIDTH", "1280");
+    env::set_var("WINDOW_WIDTH", "1604");
     env::set_var("WINDOW_HEIGHT", "720");
     env::set_var("LIBGL_ES", "2");
     env::set_var("LIBGL_GL", "21");
@@ -257,7 +256,6 @@ pub extern "system" fn Java_com_mcrustlauncher_NativeCore_bootJvm(
                     CString::new(format!("-Dorg.lwjgl.librarypath={}", native_dir)).unwrap(),
                     CString::new(format!("-Dorg.lwjgl.opengl.libname={}/libgl4es_114.so", native_dir)).unwrap(),
                     CString::new("-Dfabric.gameVersion=1.21.1").unwrap(),
-                    CString::new("-Dorg.lwjgl.util.Debug=true").unwrap(),
                     CString::new("-cp").unwrap(),
                     CString::new(final_cp).unwrap(),
                     CString::new("net.fabricmc.loader.impl.launch.knot.KnotClient").unwrap(),
